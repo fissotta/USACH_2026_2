@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Notas y Asistencia</title>
+<title>Notas</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=swap" rel="stylesheet">
 <style>
@@ -146,15 +146,10 @@
 <body>
   <img class="logo" src="assets/logo.png" alt="Ingeniería Civil Biomédica USACH">
   <main>
-    <h1>Notas y Asistencia</h1>
+    <h1>Notas</h1>
     <p class="ayuda" id="ayuda"></p>
     <section>
-      <h2>Notas</h2>
       <div id="notas"><p class="estado">Cargando…</p></div>
-    </section>
-    <section>
-      <h2>Asistencia</h2>
-      <div id="asistencia"><p class="estado">Cargando…</p></div>
     </section>
     <section>
       <h2>Recursos</h2>
@@ -196,7 +191,7 @@
   // datos.json se genera desde asistencia_NOTAS.xlsx y RUTS/ con generar_datos.py.
   // Solo ramo e iniciales son públicos; cada estudiante tiene sus filas cifradas con su RUT.
   const celda = (v, col) => typeof v === "number" && col !== "Grupo" ? v.toFixed(1) : String(v ?? "");
-  const relleno = { notas: "5.0", asistencia: "x" };
+  const relleno = { notas: "5.0" };
   const rellenoCol = (tipo, i) => datos[tipo].encabezado[i] === "Grupo" ? "0" : relleno[tipo];
   const b64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
   const AYUDA = "Pincha tu identificador (tus iniciales) e ingresa tu RUT sin puntos ni dígito verificador para ver tus resultados.";
@@ -207,8 +202,7 @@
   // Una tabla por ramo; la columna Ramo pasa a ser el título de cada tabla
   function dibujar(tipo) {
     const { encabezado, filas } = datos[tipo];
-    // Mismo orden de ramos en notas y asistencia
-    const ramos = [...new Set([...datos.notas.filas, ...filas].map(f => f[0]))].filter(r => filas.some(f => f[0] === r));
+    const ramos = [...new Set(filas.map(f => f[0]))];
     const bloques = ramos.flatMap(ramo => {
       const h3 = document.createElement("h3");
       h3.textContent = ramo;
@@ -257,7 +251,7 @@
   }
 
   function rellenar(id, privado) {
-    for (const tipo of ["notas", "asistencia"]) {
+    for (const tipo of ["notas"]) {
       const filas = document.querySelectorAll(`#${tipo} tbody tr[data-id="${id}"]`);
       filas.forEach(tr => {
         tr.classList.add("abierto");
@@ -280,12 +274,12 @@
     ayuda.appendChild(b);
   }
 
-  // Vista docente: muestra las notas y la asistencia de todo el curso
+  // Vista docente: muestra las notas de todo el curso
   function mostrarTodo(todo) {
     ocultar();
     document.body.classList.add("docente");
     Object.entries(todo).forEach(([id, privado]) => rellenar(id, privado));
-    ayuda.textContent = "Vista docente: mostrando las notas y la asistencia de todo el curso.";
+    ayuda.textContent = "Vista docente: mostrando las notas de todo el curso.";
     botonOcultar();
   }
 
@@ -300,7 +294,7 @@
   function ocultar() {
     document.querySelectorAll("tr.abierto").forEach(tr => {
       tr.classList.remove("abierto");
-      const tipo = tr.closest("#notas, #asistencia").id;
+      const tipo = tr.closest("#notas").id;
       [...tr.cells].slice(1).forEach((td, j) => { td.textContent = rellenoCol(tipo, j + 2); td.className = "num oculto"; });
     });
     document.body.classList.remove("docente");
@@ -349,7 +343,7 @@
 
   fetch("datos.json", { cache: "no-store" })
     .then(r => { if (!r.ok) throw new Error(r.status); return r.json(); })
-    .then(d => { datos = d; dibujar("notas"); dibujar("asistencia"); })
+    .then(d => { datos = d; dibujar("notas"); })
     .catch(e => {
       document.querySelectorAll(".estado").forEach(p => p.textContent = "No se pudieron cargar los datos (" + e.message + ")");
     });

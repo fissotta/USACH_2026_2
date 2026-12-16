@@ -90,10 +90,10 @@ def cifrar(datos, rut):
 
 ruts = leer_ruts()
 wb = openpyxl.load_workbook("asistencia_NOTAS.xlsx", data_only=True)
-hojas = {"notas": leer_hoja(wb["Notas"]), "asistencia": leer_hoja(wb["Asistencia"])}
+hojas = {"notas": leer_hoja(wb["Notas"])}  # la asistencia ya no se publica
 ids = asignar_ids({f[enc.index("Estudiante")].lower() for enc, filas in hojas.values() for f in filas})
 salida = {"iteraciones": ITERACIONES, "estudiantes": {}}
-privado = {}  # id -> {"rut": ..., "notas": [...], "asistencia": [...]}
+privado = {}  # id -> {"rut": ..., "notas": [...]}
 
 for clave, (encabezado, filas) in hojas.items():
     col = encabezado.index("Estudiante")
@@ -103,19 +103,19 @@ for clave, (encabezado, filas) in hojas.items():
         if correo not in ruts:
             raise SystemExit(f"No encontré el RUT de {correo} en RUTS/")
         ident = ids[correo]
-        otro = privado.setdefault(ident, {"rut": ruts[correo], "notas": [], "asistencia": []})
+        otro = privado.setdefault(ident, {"rut": ruts[correo], "notas": []})
         f[col] = ident
         publicas.append([f[0], ident])
         otro[clave].append(f)
     salida[clave] = {"encabezado": encabezado, "filas": publicas}
 
 for ident, p in privado.items():
-    salida["estudiantes"][ident] = cifrar({"notas": p["notas"], "asistencia": p["asistencia"]}, p["rut"])
+    salida["estudiantes"][ident] = cifrar({"notas": p["notas"]}, p["rut"])
 
 # Vista docente: todo el curso cifrado con el RUT del docente (RUTS/docente.txt, fuera de git)
 if os.path.exists("RUTS/docente.txt"):
     rut_docente = open("RUTS/docente.txt").read().strip().replace(".", "").split("-")[0]
-    todo = {ident: {"notas": p["notas"], "asistencia": p["asistencia"]} for ident, p in privado.items()}
+    todo = {ident: {"notas": p["notas"]} for ident, p in privado.items()}
     salida["docente"] = cifrar(todo, rut_docente)
 
 with open("datos.json", "w", encoding="utf-8") as f:
