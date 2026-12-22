@@ -17,6 +17,8 @@ import xlrd
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
 ITERACIONES = 1_000_000
+# Evaluaciones cuyo encabezado se publica aunque todavía no tengan notas
+SIEMPRE = {"LAB5", "LAB6"}
 
 
 def iniciales(correo):
@@ -65,9 +67,10 @@ def leer_hoja(ws):
     filas = [[valor(c) for c in r[inicio:]] for r in filas]
     # Lo que esté sobre el encabezado (p. ej. las ponderaciones) no se publica
     filas = filas[next(i for i, f in enumerate(filas) if "Estudiante" in f):]
-    # Tampoco la columna "#" (numeración de la planilla) ni las evaluaciones aún sin notas
+    # Tampoco la columna "#" (numeración de la planilla) ni las evaluaciones aún sin notas,
+    # salvo las de SIEMPRE, que se muestran con el encabezado y las celdas en blanco
     cols = [i for i, h in enumerate(filas[0])
-            if h != "#" and any(f[i] not in ("", "-") for f in filas[1:])]
+            if h != "#" and (h in SIEMPRE or any(f[i] not in ("", "-") for f in filas[1:]))]
     filas = [[f[i] for i in cols] for f in filas]
     encabezado, filas = filas[0], filas[1:]
     # Dentro de cada ramo, ordenadas por grupo (los sin grupo, "-", quedan como están)
