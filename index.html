@@ -139,9 +139,44 @@
   .recursos a:hover { text-decoration: underline; }
   .recursos p { margin: 4px 0 0; font-size: .92rem; line-height: 1.45; }
 
+  /* Estadísticas por ramo */
+  .btn-stats {
+    display: inline-flex; align-items: center; gap: 10px;
+    font: inherit; font-size: 1rem; font-weight: 500;
+    color: var(--blanco); background: var(--turquesa);
+    border: 0; border-radius: 8px; padding: 11px 20px; margin: 0 0 12px;
+    cursor: pointer; box-shadow: 0 1px 4px rgba(0,0,0,.12);
+  }
+  .btn-stats:hover, .btn-stats:focus-visible { background: var(--turquesa-oscuro); outline: none; }
+  .btn-stats svg { width: 20px; height: 20px; }
+  dialog.stats { width: min(880px, calc(100% - 24px)); max-height: calc(100vh - 32px); overflow: auto; }
+  dialog.stats header { display: flex; justify-content: space-between; align-items: center; }
+  .cerrar:focus-visible { outline: 2px solid rgba(255,255,255,.7); border-radius: 4px; }
+  .cerrar { font: inherit; font-size: 1.5rem; line-height: 1; color: var(--blanco); background: none; border: 0; cursor: pointer; padding: 0 4px; }
+  .stats-cuerpo { padding: 6px 22px 22px; }
+  .stats-cuerpo h4 { font-size: 1rem; font-weight: 500; color: var(--turquesa-oscuro); margin: 18px 0 4px; }
+  .nota-graf { font-size: .86rem; color: #666; margin: 0 0 8px; line-height: 1.45; }
+  .leyenda { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: .84rem; color: #555; margin: 0 0 4px; }
+  .leyenda span { display: inline-flex; align-items: center; gap: 6px; }
+  .leyenda i { display: inline-block; width: 22px; height: 0; border-top: 2px solid; }
+  .graf { position: relative; }
+  .graf svg { display: block; width: 100%; height: auto; }
+  .graf text { font-family: Roboto, Helvetica, Arial, sans-serif; fill: #666; font-size: 12px; }
+  .tip {
+    position: absolute; pointer-events: none; transform: translate(-50%, calc(-100% - 10px));
+    background: var(--gris); color: var(--blanco); font-size: .8rem; line-height: 1.4;
+    padding: 5px 9px; border-radius: 5px; white-space: nowrap; display: none;
+  }
+  .stats-cuerpo table { font-size: .86rem; }
+  .stats-cuerpo th, .stats-cuerpo td { padding: 6px 12px; }
+
   @media (max-width: 640px) {
     .logo { top: 12px; left: 12px; height: 46px; padding: 5px; }
     main { padding: 90px 16px 80px; }
+    /* En celular los gráficos mantienen un ancho legible y se desplazan de lado */
+    .graf { overflow-x: auto; }
+    .graf svg { min-width: 600px; }
+    .stats-cuerpo { padding: 4px 14px 16px; }
   }
 </style>
 </head>
@@ -189,6 +224,11 @@
     </form>
   </dialog>
 
+  <dialog id="stats" class="stats">
+    <header><span id="stats-titulo">Estadísticas</span><button class="cerrar" id="stats-cerrar" aria-label="Cerrar">×</button></header>
+    <div class="stats-cuerpo" id="stats-cuerpo"></div>
+  </dialog>
+
 <script>
   // datos.json se genera desde asistencia_NOTAS.xlsx y RUTS/ con generar_datos.py.
   // Solo ramo e iniciales son públicos; cada estudiante tiene sus filas cifradas con su RUT.
@@ -208,10 +248,14 @@
     const bloques = ramos.flatMap(ramo => {
       const h3 = document.createElement("h3");
       h3.textContent = ramo;
+      const btn = document.createElement("button");
+      btn.className = "btn-stats";
+      btn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M7 15l4-5 4 3 5-7"/></svg>Estadísticas';
+      btn.onclick = () => abrirStats(ramo);
       const wrap = document.createElement("div");
       wrap.className = "tabla-wrap";
       wrap.appendChild(tablaRamo(tipo, encabezado, filas.filter(f => f[0] === ramo)));
-      return [h3, wrap];
+      return datos.estadisticas?.[ramo] ? [h3, btn, wrap] : [h3, wrap];
     });
     document.getElementById(tipo).replaceChildren(...bloques);
   }
@@ -342,6 +386,151 @@
       ver.disabled = false; ver.textContent = "Ver";
     }
   });
+
+  // ---- Estadísticas: gráficos SVG sin nombres (datos.estadisticas, generado por generar_datos.py)
+  const NS = "http://www.w3.org/2000/svg";
+  const VERDE = "#2E7D4F", GRIS_LINEA = "#A3ADAB", GRIS_PUNTO = "#7F8B89", REJILLA = "#E7EBEA";
+  const W = 800, H = 300, M = { t: 14, r: 18, b: 32, l: 34 };
+  const svgEl = (tag, attrs, padre) => {
+    const e = document.createElementNS(NS, tag);
+    for (const k in attrs) e.setAttribute(k, attrs[k]);
+    if (padre) padre.appendChild(e);
+    return e;
+  };
+  const nota = v => v.toFixed(1);
+  const media = vs => { const v = vs.filter(x => x != null); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
+
+  // Lienzo común: eje 1–7, rejilla suave, línea de aprobación en 4.0 y una etiqueta por evaluación
+  function lienzo(evals) {
+    const cont = document.createElement("div");
+    cont.className = "graf";
+    const svg = svgEl("svg", { viewBox: `0 0 ${W} ${H}`, role: "img" }, cont);
+    const tip = document.createElement("div");
+    tip.className = "tip";
+    cont.appendChild(tip);
+    const paso = (W - M.l - M.r) / evals.length;
+    const x = i => M.l + (i + .5) * paso;
+    const y = v => M.t + (7 - v) / 6 * (H - M.t - M.b);
+    for (let v = 1; v <= 7; v++) {
+      svgEl("line", { x1: M.l, x2: W - M.r, y1: y(v), y2: y(v), stroke: REJILLA }, svg);
+      svgEl("text", { x: M.l - 8, y: y(v) + 4, "text-anchor": "end" }, svg).textContent = v;
+    }
+    svgEl("line", { x1: M.l, x2: W - M.r, y1: y(4), y2: y(4), stroke: "#C0392B", "stroke-width": 1.5, "stroke-dasharray": "5 4", opacity: .75 }, svg);
+    evals.forEach((ev, i) => { svgEl("text", { x: x(i), y: H - 10, "text-anchor": "middle" }, svg).textContent = ev; });
+    const mostrarTip = (px, py, html) => {
+      const r = svg.getBoundingClientRect(), k = r.width / W;
+      tip.innerHTML = html;
+      tip.style.left = px * k + "px";
+      tip.style.top = py * k + "px";
+      tip.style.display = "block";
+    };
+    const ocultarTip = () => { tip.style.display = "none"; };
+    return { cont, svg, x, y, paso, mostrarTip, ocultarTip };
+  }
+
+  // Evolución: una línea gris por estudiante y el promedio del curso en verde
+  function graficoEvolucion(evals, series, promedios) {
+    const g = lienzo(evals);
+    const trazo = vals => {
+      let d = "", abierto = false;
+      vals.forEach((v, i) => {
+        if (v == null) { abierto = false; return; }
+        d += (abierto ? "L" : "M") + g.x(i) + " " + g.y(v);
+        abierto = true;
+      });
+      return d;
+    };
+    const capa = svgEl("g", {}, g.svg);
+    series.forEach(s => {
+      svgEl("path", { d: trazo(s), fill: "none", stroke: GRIS_LINEA, "stroke-width": 1.5, opacity: .7, "stroke-linejoin": "round" }, capa);
+      s.forEach((v, i) => { if (v != null) svgEl("circle", { cx: g.x(i), cy: g.y(v), r: 2.5, fill: GRIS_LINEA }, capa); });
+    });
+    const guia = svgEl("line", { y1: M.t, y2: H - M.b, stroke: "#B5BDBB", "stroke-width": 1, visibility: "hidden" }, g.svg);
+    svgEl("path", { d: trazo(promedios), fill: "none", stroke: VERDE, "stroke-width": 3, "stroke-linejoin": "round", "stroke-linecap": "round" }, g.svg);
+    promedios.forEach((v, i) => { if (v != null) svgEl("circle", { cx: g.x(i), cy: g.y(v), r: 5, fill: VERDE, stroke: "#fff", "stroke-width": 2 }, g.svg); });
+    // Zona de hover por evaluación: guía vertical y promedio
+    evals.forEach((ev, i) => {
+      const z = svgEl("rect", { x: g.x(i) - g.paso / 2, y: M.t, width: g.paso, height: H - M.t - M.b, fill: "transparent" }, g.svg);
+      const vals = series.map(s => s[i]).filter(v => v != null);
+      z.addEventListener("mouseenter", () => {
+        guia.setAttribute("x1", g.x(i)); guia.setAttribute("x2", g.x(i)); guia.setAttribute("visibility", "visible");
+        g.mostrarTip(g.x(i), g.y(promedios[i] ?? 4), `<b>${ev}</b><br>Promedio ${nota(promedios[i])} · ${vals.length} notas`);
+      });
+      z.addEventListener("mouseleave", () => { guia.setAttribute("visibility", "hidden"); g.ocultarTip(); });
+    });
+    return g.cont;
+  }
+
+  // Distribución: un punto por nota en cada evaluación (los repetidos se separan) y el promedio en verde
+  function graficoDistribucion(evals, series, promedios) {
+    const g = lienzo(evals);
+    evals.forEach((ev, i) => {
+      const vals = series.map(s => s[i]).filter(v => v != null).sort((a, b) => a - b);
+      const cuenta = {};
+      vals.forEach(v => { cuenta[v] = (cuenta[v] || 0) + 1; });
+      const visto = {};
+      vals.forEach(v => {
+        const k = visto[v] = (visto[v] || 0) + 1;
+        const dx = (k - 1 - (cuenta[v] - 1) / 2) * 10;
+        const cx = g.x(i) + dx, cy = g.y(v);
+        svgEl("circle", { cx, cy, r: 4.5, fill: GRIS_PUNTO, stroke: "#fff", "stroke-width": 1.5 }, g.svg);
+        const hit = svgEl("circle", { cx, cy, r: 9, fill: "transparent" }, g.svg);
+        hit.addEventListener("mouseenter", () => g.mostrarTip(cx, cy, `${ev}: nota ${nota(v)}${cuenta[v] > 1 ? ` (${cuenta[v]} estudiantes)` : ""}`));
+        hit.addEventListener("mouseleave", g.ocultarTip);
+      });
+      if (promedios[i] != null) {
+        svgEl("line", { x1: g.x(i) - 26, x2: g.x(i) + 26, y1: g.y(promedios[i]), y2: g.y(promedios[i]), stroke: VERDE, "stroke-width": 3, "stroke-linecap": "round" }, g.svg);
+      }
+    });
+    return g.cont;
+  }
+
+  function tablaResumen(evals, series, promedios) {
+    const t = document.createElement("table");
+    const h = t.createTHead().insertRow();
+    ["Evaluación", "Notas", "Promedio", "Mínima", "Máxima", "Aprobadas (≥ 4.0)"].forEach(c => { const th = document.createElement("th"); th.textContent = c; h.appendChild(th); });
+    const b = t.createTBody();
+    evals.forEach((ev, i) => {
+      const vals = series.map(s => s[i]).filter(v => v != null);
+      const ok = vals.filter(v => v >= 4).length;
+      const tr = b.insertRow();
+      [ev, vals.length, nota(promedios[i]), nota(Math.min(...vals)), nota(Math.max(...vals)), `${ok} de ${vals.length}`].forEach((c, j) => {
+        const td = tr.insertCell();
+        td.textContent = c;
+        if (j > 0) td.className = "num";
+      });
+    });
+    const w = document.createElement("div");
+    w.className = "tabla-wrap";
+    w.appendChild(t);
+    return w;
+  }
+
+  const dlgStats = document.getElementById("stats");
+  document.getElementById("stats-cerrar").onclick = () => dlgStats.close();
+  dlgStats.addEventListener("click", e => { if (e.target === dlgStats) dlgStats.close(); });
+
+  function abrirStats(ramo) {
+    const { evaluaciones: evals, series } = datos.estadisticas[ramo];
+    const promedios = evals.map((_, i) => media(series.map(s => s[i])));
+    const parrafo = (cls, txt) => { const p = document.createElement("p"); p.className = cls; p.innerHTML = txt; return p; };
+    const titulo = t => { const h = document.createElement("h4"); h.textContent = t; return h; };
+    const leyenda = items => parrafo("leyenda", items.map(([c, t, dash]) => `<span><i style="border-color:${c};${dash ? "border-top-style:dashed" : ""}"></i>${t}</span>`).join(""));
+    document.getElementById("stats-titulo").textContent = "Estadísticas · " + ramo;
+    document.getElementById("stats-cuerpo").replaceChildren(
+      titulo("Evolución de las notas"),
+      parrafo("nota-graf", `Cada línea gris es un estudiante del ramo (${series.length} en total), sin nombre y en orden aleatorio. La línea verde es el promedio del curso en cada evaluación.`),
+      leyenda([[GRIS_LINEA, "Un estudiante"], [VERDE, "Promedio del curso"], ["#C0392B", "Nota 4.0", true]]),
+      graficoEvolucion(evals, series, promedios),
+      titulo("Distribución de notas por evaluación"),
+      parrafo("nota-graf", "Cada punto es la nota de un estudiante; las notas iguales aparecen lado a lado. La marca verde es el promedio de esa evaluación."),
+      graficoDistribucion(evals, series, promedios),
+      titulo("Resumen"),
+      tablaResumen(evals, series, promedios)
+    );
+    dlgStats.showModal();
+    dlgStats.scrollTop = 0;
+  }
 
   fetch("datos.json", { cache: "no-store" })
     .then(r => { if (!r.ok) throw new Error(r.status); return r.json(); })

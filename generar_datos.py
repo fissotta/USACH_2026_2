@@ -10,6 +10,7 @@ import glob
 import hashlib
 import json
 import os
+import random
 from datetime import datetime
 
 import openpyxl
@@ -80,6 +81,23 @@ def leer_hoja(ws):
     return encabezado, filas
 
 
+def estadisticas(encabezado, filas):
+    """Por ramo: las notas de cada estudiante sin identificador y en orden aleatorio.
+
+    Solo las evaluaciones que ya tienen alguna nota en ese ramo; null donde falta una nota.
+    """
+    evals = [i for i, h in enumerate(encabezado) if h not in ("Ramo", "Estudiante", "Grupo")]
+    num = lambda v: v if isinstance(v, (int, float)) else None
+    est = {}
+    for ramo in dict.fromkeys(f[0] for f in filas):
+        series = [[num(f[i]) for i in evals] for f in filas if f[0] == ramo]
+        cols = [j for j in range(len(evals)) if any(s[j] is not None for s in series)]
+        series = [[s[j] for j in cols] for s in series if any(s[j] is not None for j in cols)]
+        random.SystemRandom().shuffle(series)
+        est[ramo] = {"evaluaciones": [encabezado[evals[j]] for j in cols], "series": series}
+    return est
+
+
 def b64(b):
     return base64.b64encode(b).decode()
 
@@ -97,6 +115,8 @@ hojas = {"notas": leer_hoja(wb["Notas"])}  # la asistencia ya no se publica
 ids = asignar_ids({f[enc.index("Estudiante")].lower() for enc, filas in hojas.values() for f in filas})
 salida = {"iteraciones": ITERACIONES, "estudiantes": {}}
 privado = {}  # id -> {"rut": ..., "notas": [...]}
+
+salida["estadisticas"] = estadisticas(*hojas["notas"])
 
 for clave, (encabezado, filas) in hojas.items():
     col = encabezado.index("Estudiante")
