@@ -440,8 +440,19 @@
       });
       return d;
     };
+    // Si falta una nota entre medio, se unen las notas vecinas con una línea punteada
+    const puente = vals => {
+      let d = "", previo = null;
+      vals.forEach((v, i) => {
+        if (v == null) return;
+        if (previo !== null && i - previo > 1) d += `M${g.x(previo)} ${g.y(vals[previo])}L${g.x(i)} ${g.y(v)}`;
+        previo = i;
+      });
+      return d;
+    };
     const capa = svgEl("g", {}, g.svg);
     series.forEach(s => {
+      svgEl("path", { d: puente(s), fill: "none", stroke: GRIS_LINEA, "stroke-width": 1.5, "stroke-dasharray": "4 4", opacity: .8 }, capa);
       svgEl("path", { d: trazo(s), fill: "none", stroke: GRIS_LINEA, "stroke-width": 1.5, opacity: .7, "stroke-linejoin": "round" }, capa);
       s.forEach((v, i) => { if (v != null) svgEl("circle", { cx: g.x(i), cy: g.y(v), r: 2.5, fill: GRIS_LINEA }, capa); });
     });
@@ -519,8 +530,8 @@
     document.getElementById("stats-titulo").textContent = "Estadísticas · " + ramo;
     document.getElementById("stats-cuerpo").replaceChildren(
       titulo("Evolución de las notas"),
-      parrafo("nota-graf", `Cada línea gris es un estudiante del ramo (${series.length} en total), sin nombre y en orden aleatorio. La línea verde es el promedio del curso en cada evaluación.`),
-      leyenda([[GRIS_LINEA, "Un estudiante"], [VERDE, "Promedio del curso"], ["#C0392B", "Nota 4.0", true]]),
+      parrafo("nota-graf", `Cada línea gris es un estudiante del ramo (${series.length} en total), sin nombre y en orden aleatorio. La línea verde es el promedio del curso en cada evaluación. Si a un estudiante le falta una nota entre medio, sus notas vecinas se unen con una línea gris punteada.`),
+      leyenda([[GRIS_LINEA, "Un estudiante"], [GRIS_LINEA, "Sin nota (unión)", true], [VERDE, "Promedio del curso"], ["#C0392B", "Nota 4.0", true]]),
       graficoEvolucion(evals, series, promedios),
       titulo("Distribución de notas por evaluación"),
       parrafo("nota-graf", "Cada punto es la nota de un estudiante; las notas iguales aparecen lado a lado. La marca verde es el promedio de esa evaluación."),
